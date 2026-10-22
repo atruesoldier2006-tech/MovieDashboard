@@ -1,0 +1,12 @@
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.env
+.streamlit/secrets.toml
+.DS_Store
+Thumbs.db
+movies.csv
+tmdb_5000_movies.csv
