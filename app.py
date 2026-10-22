@@ -1,11 +1,35 @@
+# =============================================================================
+# 🎬 Movie Data Explorer (Streamlit Dashboard)
+# Dataset: TMDB 5000 Movie Dataset
+# =============================================================================
+#
+# Structure of this file:
+#   1. Imports
+#   2. Chart styling (dark theme)
+#   3. Page header and section selector
+#   4. Data loading
+#   5. Data cleaning and new columns
+#   6. Sidebar filters
+#   7. Dashboard sections (Overview, Genre Analysis, Profitability,
+#      Yearly Trends, Popularity vs Ratings, Movie Details)
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# 1. IMPORTS
+# -----------------------------------------------------------------------------
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import json
+import os
 
 
-# Dark cinema style for all Matplotlib charts
+# -----------------------------------------------------------------------------
+# 2. CHART STYLING
+# -----------------------------------------------------------------------------
+# Dark cinema style applied to every Matplotlib chart
 mpl.rcParams.update({
     "figure.facecolor": "#0E1117",
     "axes.facecolor": "#1B1F2A",
@@ -19,8 +43,9 @@ mpl.rcParams.update({
 })
 
 
-# Page settings
-
+# -----------------------------------------------------------------------------
+# 3. PAGE HEADER AND SECTION SELECTOR
+# -----------------------------------------------------------------------------
 st.title("🎬 Movie Data Explorer")
 
 st.markdown("""
@@ -40,6 +65,7 @@ st.markdown("""
 Use the sections below to explore the movie dataset:
 """)
 
+# Choose which dashboard section to display
 section = st.radio(
     "Choose a section",
     [
@@ -61,14 +87,34 @@ st.caption(
     "Revenue and budget values are in USD."
 )
 
-# Load movie data from CSV
-# Load the real TMDB dataset
-df = pd.read_csv("tmdb_5000_movies.csv")
 
+# -----------------------------------------------------------------------------
+# 4. DATA LOADING
+# -----------------------------------------------------------------------------
+# Use the uploaded CSV first, then a local copy, otherwise stop the app
+uploaded_file = st.file_uploader(
+    "Upload the TMDB 5000 Movie Dataset CSV",
+    type=["csv"]
+)
+
+if uploaded_file is not None:
+    df = pd.read_csv(uploaded_file)
+elif os.path.exists("tmdb_5000_movies.csv"):
+    df = pd.read_csv("tmdb_5000_movies.csv")
+else:
+    st.info("Please upload tmdb_5000_movies.csv to use the dashboard.")
+    st.stop()
+
+
+# -----------------------------------------------------------------------------
+# 5. DATA CLEANING AND NEW COLUMNS
+# -----------------------------------------------------------------------------
+
+# --- Remove duplicates ---
 # Remove duplicate movie IDs
 df = df.drop_duplicates(subset=["id"]).copy()
 
-# Rename columns
+# --- Rename columns ---
 df = df.rename(columns={
     "title": "Movie",
     "release_date": "Release_Date",
@@ -79,13 +125,16 @@ df = df.rename(columns={
     "popularity": "Popularity"
 })
 
-# Convert release dates
+# --- Dates ---
+# Convert release dates and extract the year
 df["Release_Date"] = pd.to_datetime(
     df["Release_Date"], errors="coerce"
 )
 df["Year"] = df["Release_Date"].dt.year
 
-# Convert genre data into readable names
+
+# --- Genres ---
+# Convert genre JSON text into readable names (e.g. "Action, Drama")
 def extract_genres(value):
     try:
         return ", ".join(
@@ -94,23 +143,26 @@ def extract_genres(value):
     except (TypeError, ValueError, KeyError):
         return "Unknown"
 
+
 df["Genre"] = df["genres"].apply(extract_genres)
 
-# Convert numeric columns safely
+# --- Numeric columns ---
+# Convert numeric columns safely (invalid values become NaN)
 for col in [
     "Rating", "Vote_Count", "Revenue",
     "Budget", "Popularity"
 ]:
     df[col] = pd.to_numeric(df[col], errors="coerce")
 
+# --- Titles ---
 # Remove records without a usable title
 df = df.dropna(subset=["Movie"]).copy()
 df = df[df["Movie"].str.strip() != ""].copy()
 
+# --- Money columns ---
 # Convert dollars into millions of dollars
 df["Revenue_Millions"] = df["Revenue"] / 1_000_000
 df["Budget_Millions"] = df["Budget"] / 1_000_000
-
 
 # Estimated profit in millions of USD
 df["Profit_Millions"] = (
@@ -127,13 +179,16 @@ df["ROI"] = (
     df["Profit_Millions"] / df["Budget_Millions"] * 100
 ).where(df["Budget_Millions"] > 0)
 
-
-# Keep rows with missing years for analyses that don't need a year
+# Rows with missing years are kept for analyses that don't need a year
 st.caption(f"Dataset loaded: {len(df):,} movies")
 
 
-# Genre dropdown
-# Build a list of individual genres
+# -----------------------------------------------------------------------------
+# 6. SIDEBAR FILTERS
+# -----------------------------------------------------------------------------
+
+# --- Genre dropdown ---
+# Build a list of individual genres (movies can have several)
 all_genres = sorted({
     genre.strip()
     for genres in df["Genre"].dropna()
@@ -146,7 +201,7 @@ selected_genre = st.sidebar.selectbox(
     ["All"] + all_genres
 )
 
-# Keep your existing rating slider
+# --- Rating slider ---
 min_rating = st.sidebar.slider(
     "Minimum rating",
     min_value=0.0,
@@ -155,7 +210,8 @@ min_rating = st.sidebar.slider(
     step=0.1
 )
 
-# Use only valid years to configure the year slider
+# --- Release year slider ---
+# Use only valid years to configure the slider
 valid_years = df["Year"].dropna().astype(int)
 
 min_year, max_year = st.sidebar.slider(
@@ -165,6 +221,7 @@ min_year, max_year = st.sidebar.slider(
     value=(int(valid_years.min()), int(valid_years.max()))
 )
 
+# --- Vote count slider ---
 min_votes = st.sidebar.slider(
     "Minimum number of votes",
     min_value=0,
@@ -173,9 +230,10 @@ min_votes = st.sidebar.slider(
     step=50
 )
 
-# Apply filters
+# --- Apply all filters ---
 filtered_df = df.copy()
 
+# Genre filter
 if selected_genre != "All":
     filtered_df = filtered_df[
         filtered_df["Genre"].apply(
@@ -183,22 +241,34 @@ if selected_genre != "All":
         )
     ]
 
-
+# Rating, year, and vote filters
 filtered_df = filtered_df[
     (filtered_df["Rating"] >= min_rating)
     & filtered_df["Year"].between(min_year, max_year)
     & (filtered_df["Vote_Count"] >= min_votes)
 ]
 
+# Stop if nothing matches
 if filtered_df.empty:
     st.warning("No movies match these filters. Try changing your selections.")
     st.stop()
 
+
+# -----------------------------------------------------------------------------
+# 7. DASHBOARD SECTIONS
+# -----------------------------------------------------------------------------
+
+# =============================================================================
+# SECTION: OVERVIEW
+# =============================================================================
 if section == "Overview":
+
+    # --- Genre summary table ---
     st.subheader("Genre Summary")
 
     genre_data = filtered_df[["Movie", "Genre", "Rating", "Revenue_Millions"]].copy()
 
+    # One row per movie per genre
     genre_data["Genre"] = genre_data["Genre"].str.split(", ")
     genre_data = genre_data.explode("Genre")
 
@@ -210,10 +280,10 @@ if section == "Overview":
             Movie_Count=("Movie", "nunique"),
             Average_Rating=("Rating", "mean"),
             Total_Revenue=("Revenue_Millions", "sum")
-            )
-            .reset_index()
-            )
-            
+        )
+        .reset_index()
+    )
+
     genre_summary["Average_Rating"] = genre_summary["Average_Rating"].round(2)
     genre_summary["Total_Revenue"] = genre_summary["Total_Revenue"].round(2)
 
@@ -223,7 +293,7 @@ if section == "Overview":
         hide_index=True
     )
 
-    # KPI cards
+    # --- KPI cards ---
     st.subheader("📊 Dashboard Overview")
     st.divider()
     col1, col2, col3, col4 = st.columns(4)
@@ -251,12 +321,7 @@ if section == "Overview":
     st.write("")
     st.divider()
 
-    # Revenue chart
-
-
-    # Charts
-
-    # Revenue Chart
+    # --- Chart: Top 10 movies by revenue ---
     st.subheader("Top 10 Movies by Revenue")
 
     top_revenue = (
@@ -282,8 +347,7 @@ if section == "Overview":
     st.pyplot(fig1)
     plt.close(fig1)
 
-
-    # Ratings Chart
+    # --- Chart: Top 10 highest-rated movies ---
     st.subheader("Top 10 Highest-Rated Movies")
 
     top_rated = (
@@ -296,7 +360,7 @@ if section == "Overview":
     bars = ax2.barh(
         top_rated["Movie"],
         top_rated["Rating"],
-        color = "#00D4FF"
+        color="#00D4FF"
     )
 
     ax2.set_xlabel("Rating out of 10")
@@ -310,15 +374,18 @@ if section == "Overview":
     st.pyplot(fig2)
     plt.close(fig2)
 
+
+# =============================================================================
+# SECTION: GENRE ANALYSIS
+# =============================================================================
 elif section == "Genre Analysis":
-    # Genre Performance Charts
     st.subheader("Genre Performance Analysis")
     st.divider()
 
     # Split multi-genre movies into individual genres
     genre_chart_data = filtered_df[
         ["Movie", "Genre", "Rating", "Revenue_Millions"]
-        ].copy()
+    ].copy()
 
     genre_chart_data["Genre"] = genre_chart_data["Genre"].str.split(", ")
     genre_chart_data = genre_chart_data.explode("Genre")
@@ -328,7 +395,7 @@ elif section == "Genre Analysis":
         & (genre_chart_data["Genre"] != "Unknown")
     ]
 
-    # Revenue by genre
+    # --- Chart: Top 10 genres by total revenue ---
     genre_revenue = (
         genre_chart_data.groupby("Genre")["Revenue_Millions"]
         .sum()
@@ -351,8 +418,7 @@ elif section == "Genre Analysis":
     st.pyplot(fig6)
     plt.close(fig6)
 
-
-    # Average rating by genre
+    # --- Chart: Top 10 genres by average rating ---
     genre_rating = (
         genre_chart_data.groupby("Genre")["Rating"]
         .mean()
@@ -376,8 +442,11 @@ elif section == "Genre Analysis":
     st.pyplot(fig7)
     plt.close(fig7)
 
+
+# =============================================================================
+# SECTION: PROFITABILITY
+# =============================================================================
 elif section == "Profitability":
-    # Profitability Analysis
     st.subheader("Top 10 Movies by Estimated Profit")
 
     # Exclude movies with missing or zero revenue/budget
@@ -413,11 +482,15 @@ elif section == "Profitability":
     else:
         st.info("No movies with valid budget and revenue match these filters.")
 
+
+# =============================================================================
+# SECTION: YEARLY TRENDS
+# =============================================================================
 elif section == "Yearly Trends":
-    # Movie Trends Over Time
     st.subheader("Movie Trends Over Time")
     st.divider()
 
+    # Group movies by release year
     yearly_data = (
         filtered_df.dropna(subset=["Year"])
         .assign(Year=lambda data: data["Year"].astype(int))
@@ -429,7 +502,7 @@ elif section == "Yearly Trends":
         .reset_index()
     )
 
-    # Chart 1: Number of movies released each year
+    # --- Chart 1: Number of movies released each year ---
     st.write("### Movies Released by Year")
 
     fig4, ax4 = plt.subplots(figsize=(12, 5))
@@ -438,7 +511,7 @@ elif section == "Yearly Trends":
         yearly_data["Year"],
         yearly_data["Movie_Count"],
         marker="o",
-        color = "#00D4FF"
+        color="#00D4FF"
     )
 
     ax4.set_xlabel("Release Year")
@@ -449,7 +522,7 @@ elif section == "Yearly Trends":
     st.pyplot(fig4)
     plt.close(fig4)
 
-    # Chart 2: Average rating by year
+    # --- Chart 2: Average rating by year ---
     st.write("### Average Movie Rating by Year")
 
     fig5, ax5 = plt.subplots(figsize=(12, 5))
@@ -470,8 +543,11 @@ elif section == "Yearly Trends":
     st.pyplot(fig5)
     plt.close(fig5)
 
+
+# =============================================================================
+# SECTION: POPULARITY VS RATINGS
+# =============================================================================
 elif section == "Popularity vs Ratings":
-    # Popularity vs Rating Analysis
     st.subheader("Movie Popularity vs. Ratings")
 
     scatter_data = filtered_df.dropna(
@@ -479,6 +555,8 @@ elif section == "Popularity vs Ratings":
     ).copy()
 
     if not scatter_data.empty:
+
+        # --- Chart: Popularity vs rating scatter plot ---
         fig8, ax8 = plt.subplots(figsize=(10, 5))
 
         ax8.scatter(
@@ -498,6 +576,7 @@ elif section == "Popularity vs Ratings":
         st.pyplot(fig8)
         plt.close(fig8)
 
+        # --- Correlation between popularity and rating ---
         correlation = scatter_data[
             ["Popularity", "Rating"]
         ].corr().iloc[0, 1]
@@ -508,6 +587,7 @@ elif section == "Popularity vs Ratings":
                 f"{correlation:.2f}"
             )
 
+            # Plain-language explanation of the correlation
             if correlation > 0.3:
                 st.write(
                     "The filtered data shows a positive relationship: "
@@ -526,9 +606,14 @@ elif section == "Popularity vs Ratings":
     else:
         st.info("No valid popularity and rating data for these filters.")
 
+
+# =============================================================================
+# SECTION: MOVIE DETAILS
+# =============================================================================
 elif section == "Movie Details":
     st.subheader("Movie Details")
 
+    # --- Search box ---
     search_movie = st.text_input(
         "Search for a movie",
         placeholder="Enter a movie name..."
@@ -542,6 +627,7 @@ elif section == "Movie Details":
         )
     ].copy()
 
+    # --- Results table ---
     st.dataframe(
         display_df.sort_values("Rating", ascending=False),
         use_container_width=True,
@@ -550,6 +636,7 @@ elif section == "Movie Details":
 
     st.caption(f"Showing {len(display_df)} movie(s).")
 
+    # --- CSV download ---
     csv_data = filtered_df.to_csv(index=False).encode("utf-8")
 
     st.download_button(
@@ -558,4 +645,3 @@ elif section == "Movie Details":
         file_name="filtered_movies.csv",
         mime="text/csv"
     )
-
