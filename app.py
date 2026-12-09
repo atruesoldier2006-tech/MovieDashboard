@@ -25,6 +25,62 @@ import matplotlib as mpl
 import json
 import os
 
+# Page configuration
+st.set_page_config(
+    page_title="Movie Data Explorer",
+    page_icon="🎬",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# Custom CSS - Cinema Theme
+st.markdown("""
+    <style>
+    /* Main background */
+    .stApp {
+        background-color: #0B0F19;
+        color: #F5F5F5;
+    }
+
+    /* Main content spacing */
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    /* Headings */
+    h1, h2, h3 {
+        color: #FFFFFF;
+        font-family: sans-serif;
+    }
+
+    /* Sidebar */
+    [data-testid="stSidebar"] {
+        background-color: #151B2B;
+    }
+
+    /* Buttons */
+    .stButton > button {
+        background-color: #FF3B5C;
+        color: white;
+        border: none;
+        border-radius: 8px;
+    }
+
+    .stButton > button:hover {
+        background-color: #D92D4B;
+        color: white;
+    }
+
+    /* Metric cards */
+    [data-testid="stMetric"] {
+        background-color: #151B2B;
+        padding: 18px;
+        border-radius: 12px;
+        border: 1px solid #252D40;
+    }
+    </style>
+""", unsafe_allow_html=True)
 
 # -----------------------------------------------------------------------------
 # 2. CHART STYLING
@@ -289,7 +345,7 @@ if section == "Overview":
 
     st.dataframe(
         genre_summary.sort_values("Movie_Count", ascending=False),
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -630,7 +686,7 @@ elif section == "Movie Details":
     # --- Results table ---
     st.dataframe(
         display_df.sort_values("Rating", ascending=False),
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
